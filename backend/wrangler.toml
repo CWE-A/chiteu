@@ -1,0 +1,9 @@
+name = "quan-ly-chi-tieu-api"
+main = "src/index.ts"
+compatibility_date = "2024-12-18"
+
+[vars]
+APP_TIMEZONE = "Asia/Ho_Chi_Minh"
+DEFAULT_USER_ID = "user_personal_01"
+DEFAULT_USER_NAME = "Cá nhân"
+DEFAULT_USER_EMAIL = "personal@local"

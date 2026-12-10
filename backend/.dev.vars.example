@@ -1,0 +1,17 @@
+# Sao chép file này thành .dev.vars khi chạy local (wrangler dev)
+# Tuyệt đối không commit .dev.vars lên Git!
+
+APP_PASSCODE=123456
+JWT_SECRET=thay-bang-chuoi-bi-mat-dai-it-nhat-32-ky-tu
+
+# Google Sheets API (Service Account)
+GOOGLE_SPREADSHEET_ID=your_google_spreadsheet_id
+GOOGLE_SERVICE_ACCOUNT_EMAIL=your-service-account@your-project.iam.gserviceaccount.com
+GOOGLE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
+
+# Google Gemini API
+GEMINI_API_KEY=your_gemini_api_key
+GEMINI_MODEL=gemini-3.5-flash-lite
+
+# CORS Origin (Frontend URL)
+CORS_ORIGIN=http://localhost:5173

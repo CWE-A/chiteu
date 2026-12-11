@@ -21,14 +21,45 @@ import type {
 } from '@shared/types';
 import { addDays, getMonthBounds, getTodayVN } from '../utils/date';
 
+function normalizeSheetDate(raw: string | undefined): string {
+  if (!raw) return '';
+  const trimmed = raw.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  // Handle Google Sheets serial date number (days since 1899-12-30)
+  const num = Number(trimmed.replace(',', '.'));
+  if (Number.isFinite(num) && num > 20000 && num < 100000) {
+    const ms = Date.UTC(1899, 11, 30) + Math.floor(num) * 86_400_000;
+    return new Date(ms).toISOString().slice(0, 10);
+  }
+  return trimmed;
+}
+
+function normalizeSheetTime(raw: string | undefined): string {
+  if (!raw) return '00:00:00';
+  const trimmed = raw.trim();
+  if (/^\d{2}:\d{2}(:\d{2})?$/.test(trimmed)) {
+    return trimmed.length === 5 ? `${trimmed}:00` : trimmed;
+  }
+  // Handle Google Sheets serial time fraction (0..1)
+  const num = Number(trimmed.replace(',', '.'));
+  if (Number.isFinite(num) && num >= 0 && num < 1) {
+    const totalSec = Math.round(num * 86_400);
+    const h = String(Math.floor(totalSec / 3600) % 24).padStart(2, '0');
+    const m = String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0');
+    const s = String(totalSec % 60).padStart(2, '0');
+    return `${h}:${m}:${s}`;
+  }
+  return '00:00:00';
+}
+
 export function parseTransactions(rows: Array<Record<string, string>>): Transaction[] {
   return rows
     .filter((r) => r.id && r.status !== 'deleted')
     .map((r) => ({
       id: r.id,
       user_id: r.user_id,
-      transaction_date: r.transaction_date,
-      transaction_time: r.transaction_time || '00:00:00',
+      transaction_date: normalizeSheetDate(r.transaction_date),
+      transaction_time: normalizeSheetTime(r.transaction_time),
       type: (r.type === 'income' ? 'income' : 'expense') as TransactionType,
       description: r.description || '',
       amount: Math.round(Number(r.amount) || 0),
@@ -67,8 +98,8 @@ export function parseTransfers(rows: Array<Record<string, string>>): Transfer[] 
     .map((r) => ({
       id: r.id,
       user_id: r.user_id,
-      transfer_date: r.transfer_date,
-      transfer_time: r.transfer_time || '00:00:00',
+      transfer_date: normalizeSheetDate(r.transfer_date),
+      transfer_time: normalizeSheetTime(r.transfer_time),
       from_account_id: r.from_account_id,
       to_account_id: r.to_account_id,
       amount: Math.round(Number(r.amount) || 0),

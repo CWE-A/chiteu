@@ -320,7 +320,7 @@ async function ensureSheetsInitialized(env: Env): Promise<void> {
     if (!check.values || check.values.length === 0) {
       await sheetsFetch(
         env,
-        `/values/${encodeURIComponent(sheet)}!A1:Z1?valueInputOption=USER_ENTERED`,
+        `/values/${encodeURIComponent(sheet)}!A1:Z1?valueInputOption=RAW`,
         {
           method: 'PUT',
           body: JSON.stringify({ values: [SHEET_HEADERS[sheet]] }),
@@ -384,7 +384,7 @@ export async function appendRow(
   const row = objectToRow(headers, record);
   await sheetsFetch(
     env,
-    `/values/${encodeURIComponent(sheet)}!A1:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`,
+    `/values/${encodeURIComponent(sheet)}!A1:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`,
     {
       method: 'POST',
       body: JSON.stringify({ values: [row] }),
@@ -420,7 +420,7 @@ export async function updateRowById(
 
   await sheetsFetch(
     env,
-    `/values/${encodeURIComponent(sheet)}!A${sheetRowNumber}:Z${sheetRowNumber}?valueInputOption=USER_ENTERED`,
+    `/values/${encodeURIComponent(sheet)}!A${sheetRowNumber}:Z${sheetRowNumber}?valueInputOption=RAW`,
     {
       method: 'PUT',
       body: JSON.stringify({ values: [newRow] }),
@@ -541,7 +541,7 @@ export async function initializeSpreadsheet(
     if (!check.values || check.values.length === 0) {
       await sheetsFetch(
         env,
-        `/values/${encodeURIComponent(sheet)}!A1:Z1?valueInputOption=USER_ENTERED`,
+        `/values/${encodeURIComponent(sheet)}!A1:Z1?valueInputOption=RAW`,
         {
           method: 'PUT',
           body: JSON.stringify({ values: [SHEET_HEADERS[sheet]] }),

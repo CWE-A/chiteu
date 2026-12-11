@@ -186,6 +186,129 @@ function buildAnalyticsContext(
   };
 }
 
+function fallbackParseVietnamese(
+  message: string,
+  today: string,
+  yesterday: string,
+  categories: Category[],
+  accounts: Account[]
+): GeminiIntentResult {
+  const lower = message.toLowerCase().trim();
+  const isQuery =
+    lower.includes('?') ||
+    lower.includes('bao nhiêu') ||
+    lower.includes('danh mục nào') ||
+    lower.includes('so sánh') ||
+    lower.includes('ngày nào') ||
+    lower.includes('tiết kiệm được');
+
+  if (isQuery) {
+    return { intent: 'query_analytics' };
+  }
+
+  const isIncome =
+    lower.includes('lương') ||
+    lower.includes('thưởng') ||
+    lower.includes('nhận ') ||
+    lower.includes('thu nhập') ||
+    lower.includes('được tặng');
+  const txType = isIncome ? 'income' : 'expense';
+
+  const amtMatch = lower.match(
+    /(\d+(?:[.,]\d+)?)\s*(k|nghìn|nghin|ngàn|ngan|triệu|trieu|tr|củ|cu|m|đ|d|vnd)?\b/
+  );
+  const amountVnd = amtMatch ? normalizeVietnameseAmount(amtMatch[0]) : null;
+
+  const matchedAcc = accounts.find((a) =>
+    lower.includes(a.name.toLowerCase())
+  );
+
+  // Keyword -> category mapping
+  const catKeywords: Array<[string[], string]> = [
+    [['cafe', 'cà phê', 'trà sữa', 'bạc xỉu'], 'Cà phê'],
+    [['ăn', 'bún', 'phở', 'cơm', 'bánh', 'trưa', 'tối', 'sáng', 'nhậu'], 'Ăn uống'],
+    [['xăng', 'grab', 'taxi', 'xe', 'gửi xe', 'di chuyển'], 'Di chuyển'],
+    [['áo', 'quần', 'giày', 'mua', 'shopee', 'lazada'], 'Mua sắm'],
+    [['phim', 'vé', 'game', 'giải trí', 'nhạc'], 'Giải trí'],
+    [['điện', 'nước', 'internet', 'wifi', 'hóa đơn', '4g'], 'Hóa đơn'],
+    [['thuốc', 'khám', 'bệnh', 'sức khỏe'], 'Sức khỏe'],
+    [['lương'], 'Lương'],
+    [['thưởng'], 'Thưởng'],
+  ];
+
+  let matchedCatName: string | null = null;
+  for (const [kws, catName] of catKeywords) {
+    if (kws.some((kw) => lower.includes(kw))) {
+      matchedCatName = catName;
+      break;
+    }
+  }
+  if (!matchedCatName) {
+    const directCat = categories.find(
+      (c) => c.type === txType && lower.includes(c.name.toLowerCase())
+    );
+    matchedCatName = directCat?.name || (txType === 'expense' ? 'Khác' : 'Thu nhập khác');
+  }
+
+  let desc = message;
+  if (amtMatch) desc = desc.replace(amtMatch[0], '');
+  if (matchedAcc) {
+    desc = desc.replace(new RegExp(matchedAcc.name, 'gi'), '');
+  }
+  desc = desc.replace(/hôm qua|hôm nay/gi, '').replace(/\s+/g, ' ').trim();
+
+  return {
+    intent: 'create_transaction',
+    type: txType,
+    description: desc || message.slice(0, 40),
+    amount_vnd: amountVnd,
+    category_name: matchedCatName,
+    account_name: matchedAcc?.name || null,
+    transaction_date: lower.includes('hôm qua') ? yesterday : today,
+    note: '',
+    confidence: amountVnd && matchedAcc ? 0.85 : 0.5,
+  };
+}
+
+function fallbackAnswerAnalytics(
+  message: string,
+  stats: ReturnType<typeof buildAnalyticsContext>
+): string {
+  const lower = message.toLowerCase();
+  const thisMonth = stats.this_month as {
+    income: number;
+    expense: number;
+    savings: number;
+    top_expense_category: { name: string; amount: number } | null;
+  };
+  const lastMonth = stats.last_month as {
+    income: number;
+    expense: number;
+    savings: number;
+  };
+  const accounts = stats.accounts as Array<{
+    name: string;
+    current_balance: number;
+  }>;
+
+  if (lower.includes('danh mục')) {
+    if (!thisMonth.top_expense_category) {
+      return 'Tháng này bạn chưa có khoản chi tiêu nào.';
+    }
+    return `Tháng này bạn tiêu nhiều nhất vào danh mục "${thisMonth.top_expense_category.name}" với số tiền ${thisMonth.top_expense_category.amount.toLocaleString('vi-VN')}đ.`;
+  }
+  if (lower.includes('tháng trước')) {
+    return `Tháng trước bạn thu ${lastMonth.income.toLocaleString('vi-VN')}đ, chi ${lastMonth.expense.toLocaleString('vi-VN')}đ và tiết kiệm được ${lastMonth.savings.toLocaleString('vi-VN')}đ.`;
+  }
+  if (lower.includes('tài khoản') || lower.includes('còn bao nhiêu')) {
+    const list = accounts
+      .map((a) => `${a.name}: ${a.current_balance.toLocaleString('vi-VN')}đ`)
+      .join(', ');
+    return `Số dư các tài khoản hiện tại: ${list}.`;
+  }
+  return `Tháng này bạn đã thu ${thisMonth.income.toLocaleString('vi-VN')}đ, chi ${thisMonth.expense.toLocaleString('vi-VN')}đ (chênh lệch: ${thisMonth.savings.toLocaleString('vi-VN')}đ).`;
+}
+
 export async function handleAiChat(
   env: Env,
   userId: string,
@@ -239,12 +362,18 @@ Nhiệm vụ: Phân tích tin nhắn người dùng và trả về JSON đúng c
 Quy tắc chuẩn hóa tiền Việt: 10k = 10000, 25 nghìn = 25000, 1.5tr / 1tr5 / 1.5 triệu = 1500000.
 Nếu người dùng hỏi số liệu (VD: tháng này tiêu bao nhiêu, còn bao nhiêu tiền...), đặt intent = "query_analytics".`;
 
-  const rawJson = await callGemini(env, systemPrompt, req.message, true);
   let parsed: GeminiIntentResult;
   try {
+    const rawJson = await callGemini(env, systemPrompt, req.message, true);
     parsed = JSON.parse(rawJson) as GeminiIntentResult;
   } catch {
-    throw new AppError('AI trả về JSON không hợp lệ.', 'AI_PARSE_ERROR', 502);
+    parsed = fallbackParseVietnamese(
+      req.message,
+      today,
+      yesterday,
+      context.categories,
+      context.accounts
+    );
   }
 
   // Case 1: Analytics Q&A using real data
@@ -259,12 +388,17 @@ ${JSON.stringify(realStats, null, 2)}
 
 Câu hỏi của người dùng: "${req.message}"
 Hãy trả lời ngắn gọn, chính xác bằng tiếng Việt dựa HOÀN TOÀN trên số liệu thực tế trên, định dạng số tiền rõ ràng (VD: 1.500.000đ). Không bịa đặt số liệu.`;
-    const reply = await callGemini(
-      env,
-      'Bạn là trợ lý tài chính trung thực, chỉ dùng số liệu được cung cấp.',
-      answerPrompt,
-      false
-    );
+    let reply: string;
+    try {
+      reply = await callGemini(
+        env,
+        'Bạn là trợ lý tài chính trung thực, chỉ dùng số liệu được cung cấp.',
+        answerPrompt,
+        false
+      );
+    } catch {
+      reply = fallbackAnswerAnalytics(req.message, realStats);
+    }
     return { reply, action: 'answered_query' };
   }
 
